@@ -225,48 +225,6 @@ def build_evidence(df, acquirer, target):
 
     return evidence
 
-
-def _build_evidence_(df, acquirer, target):
-    sub = df[df["__company"] == acquirer].copy()
-    if sub.empty:
-        return None
-
-    current_year = pd.to_numeric(df["__deal_year"], errors="coerce").max()
-    tags = [t for row in sub["__tags"] for t in row]
-    tag_counts = Counter(tags).most_common(5)
-
-    evidence = {
-        "acquirer": acquirer,
-        "total_deals": int(len(sub)),
-        "target_sector_deals": int(sub["__sector"].astype(str).str.lower().eq(target["sector"].lower()).sum()) if target["sector"].lower() != "any" else int(len(sub)),
-        "target_subsector_deals": int(sub["__sub_sector"].astype(str).str.lower().eq(target.get("sub_sector", "Any").lower()).sum()) if target.get("sub_sector", "Any").lower() != "any" else int(len(sub)),
-        "target_geography_deals": int(sub["__geography"].astype(str).str.lower().eq(target["geography"].lower()).sum()) if target["geography"].lower() != "any" else int(len(sub)),
-        "deals_in_size_range": int(sub["__deal_size"].between(target["range_low"], target["range_high"], inclusive="both").sum()),
-        "recent_deals_since_2021": int((pd.to_numeric(sub["__deal_year"], errors="coerce") >= 2021).fillna(False).sum()),
-        "closed_deals": int(sub["__is_closed"].sum()),
-        "median_deal_size_mm": None if pd.isna(sub["__deal_size"].median()) else round(float(sub["__deal_size"].median()), 1),
-        "median_multiple": None if pd.isna(sub["__multiple"].median()) else round(float(sub["__multiple"].median()), 1),
-        "median_margin_pct": None if pd.isna(sub["__margin"].median()) else round(float(sub["__margin"].median()), 1),
-        "median_growth_pct": None if pd.isna(sub["__growth"].median()) else round(float(sub["__growth"].median()), 1),
-        "acquirer_type": sub["__acquirer_type"].mode().iloc[0] if not sub["__acquirer_type"].mode().empty else "Unknown",
-        "top_rationale_tags": tag_counts,
-        "sector_breakdown": sub["__sector"].value_counts().head(5).to_dict(),
-        "geography_breakdown": sub["__geography"].value_counts().head(5).to_dict(),
-    }
-
-    evidence["sector_fit"] = text_fit(sub["__sector"], target["sector"])
-    evidence["subsector_fit"] = text_fit(sub["__sub_sector"], target.get("sub_sector", "Any"))
-    evidence["size_fit"] = bounded_similarity(sub["__deal_size"].median(), target["deal_size"], tolerance=max(50.0, target["deal_size"]))
-    evidence["valuation_fit"] = bounded_similarity(sub["__multiple"].median(), target.get("target_multiple"), tolerance=8.0) if target.get("target_multiple") is not None else 0.6
-    evidence["margin_fit"] = bounded_similarity(sub["__margin"].median(), target.get("target_margin"), tolerance=12.0) if target.get("target_margin") is not None else 0.6
-    evidence["growth_fit"] = bounded_similarity(sub["__growth"].median(), target.get("target_growth"), tolerance=12.0) if target.get("target_growth") is not None else 0.6
-    evidence["geography_fit"] = text_fit(sub["__geography"], target["geography"])
-    evidence["recency_fit"] = bounded_similarity(sub["__deal_year"].median(), current_year, tolerance=6.0)
-    evidence["close_rate"] = max(0.001, float(sub["__is_closed"].mean()))
-    evidence["activity_fit"] = min(1.0, len(sub) / 8.0)
-
-    return evidence
-
 def weighted_geometric_mean(e, weights):
     import math
     total = 0.0
